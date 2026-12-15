@@ -37,6 +37,8 @@ export type AcceptDeviceCodeInput = {
   /** Name to give a newly created device (ignored if the device already exists). */
   deviceName?: InputMaybe<Scalars['String']['input']>;
   hub: Scalars['ID']['input'];
+  /** Picks for the app's setting slots. A slot left out is bound automatically; one picked with neither a value nor a new value stays unbound. */
+  settingBindings?: Array<SettingBindingPickInput>;
 };
 
 export type AcceptHubDeviceCodeInput = {
@@ -97,6 +99,10 @@ export type ChangeOrganizationOwnerInput = {
   newOwner: Scalars['ID']['input'];
   /** The organization to transfer. */
   organization: Scalars['ID']['input'];
+};
+
+export type ClearSettingBindingInput = {
+  id: Scalars['ID']['input'];
 };
 
 export const ClientKind = {
@@ -213,6 +219,18 @@ export type CreateRoleSetInput = {
   roles?: InputMaybe<Array<Scalars['ID']['input']>>;
 };
 
+export type CreateSettingValueInput = {
+  /** The organization's value (owners and admins), not your own. */
+  forOrganization?: Scalars['Boolean']['input'];
+  /** Slots of this kind bind to the value automatically. */
+  kind?: InputMaybe<Scalars['String']['input']>;
+  name: Scalars['String']['input'];
+  organization: Scalars['ID']['input'];
+  /** Never shown again; only its last characters are. */
+  secret?: Scalars['Boolean']['input'];
+  value: Scalars['String']['input'];
+};
+
 export type DeclineDeviceCodeInput = {
   /** The code the device displayed. Proves the caller was actually shown this enrolment; without it, a guessed id is enough to deny someone else's. Optional only until clients are updated to send it. */
   code?: InputMaybe<Scalars['String']['input']>;
@@ -313,6 +331,10 @@ export type DeleteProfileInput = {
 };
 
 export type DeleteRoleSetInput = {
+  id: Scalars['ID']['input'];
+};
+
+export type DeleteSettingValueInput = {
   id: Scalars['ID']['input'];
 };
 
@@ -978,6 +1000,8 @@ export type ManagementHub = {
   description?: Maybe<Scalars['String']['output']>;
   /** The hub's most recent health reports, newest first. */
   healthSnapshots: Array<ManagementHubHealthSnapshot>;
+  /** The members this hub is hidden from: they neither see it nor use it. Only the organization's owner and admins are told; everyone else gets an empty list. */
+  hiddenFrom: Array<ManagementMembership>;
   id: Scalars['ID']['output'];
   /** The instances of the hub. A service instance is a configured instance of a service. */
   instances: Array<ManagementServiceInstance>;
@@ -1559,6 +1583,8 @@ export type ManagementMandatePin = {
   requirements?: Maybe<Array<ManagementRequirementPin>>;
   /** The most scopes an app may ask for. Null: the organization's. */
   scopes?: Maybe<Array<Scalars['String']['output']>>;
+  /** The most setting slots an app may declare. Null: any. */
+  settings?: Maybe<Array<ManagementSettingPin>>;
   /** The release. Null: every release. */
   version?: Maybe<Scalars['String']['output']>;
 };
@@ -1571,6 +1597,8 @@ export type ManagementMandatePinInput = {
   requirements?: InputMaybe<Array<ManagementRequirementPinInput>>;
   /** The most scopes the app may ask for. Left out: the organization's. */
   scopes?: InputMaybe<Array<Scalars['String']['input']>>;
+  /** The most setting slots the app may declare. Left out: any. */
+  settings?: InputMaybe<Array<ManagementSettingPinInput>>;
   /** Pin one release. Left out: every release. */
   version?: InputMaybe<Scalars['String']['input']>;
 };
@@ -2353,6 +2381,8 @@ export type ManagementServiceRelease = {
   instances: Array<ManagementServiceInstance>;
   /** The service that this release belongs to. */
   service: ManagementService;
+  /** The setting slots the release declares. */
+  settings: Array<ManagementSettingSlot>;
   /** The version of the service release. */
   version: Scalars['String']['output'];
 };
@@ -2365,7 +2395,7 @@ export type ManagementServiceReleaseInstancesArgs = {
   pagination?: InputMaybe<OffsetPaginationInput>;
 };
 
-/** ServiceRelease(id, service, version) */
+/** ServiceRelease(id, service, version, settings) */
 export type ManagementServiceReleaseFilter = {
   AND?: InputMaybe<ManagementServiceReleaseFilter>;
   DISTINCT?: InputMaybe<Scalars['Boolean']['input']>;
@@ -2378,6 +2408,107 @@ export type ManagementServiceReleaseFilter = {
 
 export type ManagementServiceReleaseOrdering =
   { id: Ordering; };
+
+/** A setting slot bound to a value: an app's, or a service's for one user (or every user). */
+export type ManagementSettingBinding = {
+  __typename?: 'ManagementSettingBinding';
+  client?: Maybe<ManagementClient>;
+  createdAt: Scalars['DateTime']['output'];
+  id: Scalars['ID']['output'];
+  key: Scalars['String']['output'];
+  serviceInstance?: Maybe<ManagementServiceInstance>;
+  /** For a service: whose binding it is. Null: the default for every user. */
+  user?: Maybe<ManagementUser>;
+  value: ManagementSettingValue;
+};
+
+/** A setting slot as a mandate pins it. */
+export type ManagementSettingPin = {
+  __typename?: 'ManagementSettingPin';
+  key: Scalars['String']['output'];
+  kind?: Maybe<Scalars['String']['output']>;
+  required: Scalars['Boolean']['output'];
+};
+
+export type ManagementSettingPinInput = {
+  key: Scalars['String']['input'];
+  kind?: InputMaybe<Scalars['String']['input']>;
+  /** Refuse the key unless the slot binds automatically. */
+  required?: Scalars['Boolean']['input'];
+};
+
+/** A setting slot an app or service declares. */
+export type ManagementSettingSlot = {
+  __typename?: 'ManagementSettingSlot';
+  default?: Maybe<Scalars['String']['output']>;
+  description?: Maybe<Scalars['String']['output']>;
+  key: Scalars['String']['output'];
+  kind?: Maybe<Scalars['String']['output']>;
+  optional: Scalars['Boolean']['output'];
+  secret: Scalars['Boolean']['output'];
+};
+
+/** A stored value setting slots bind to: yours, or your organization's. A secret is never shown. */
+export type ManagementSettingValue = {
+  __typename?: 'ManagementSettingValue';
+  allowedGroups: Array<ManagementGroup>;
+  allowedRoles: Array<ManagementRole>;
+  allowedUsers: Array<ManagementUser>;
+  createdAt: Scalars['DateTime']['output'];
+  deniedGroups: Array<ManagementGroup>;
+  deniedUsers: Array<ManagementUser>;
+  id: Scalars['ID']['output'];
+  /** Slots of the same kind bind to it automatically. */
+  kind?: Maybe<Scalars['String']['output']>;
+  /** A secret value's last characters, to recognise it by. */
+  last4: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  organization: ManagementOrganization;
+  /** Whose value it is. Null: the organization's. */
+  owner?: Maybe<ManagementUser>;
+  rotatedAt: Scalars['DateTime']['output'];
+  secret: Scalars['Boolean']['output'];
+  /** A plain value itself, if you may use it (or administer it). Null for a secret. */
+  value?: Maybe<Scalars['String']['output']>;
+};
+
+
+/** A stored value setting slots bind to: yours, or your organization's. A secret is never shown. */
+export type ManagementSettingValueAllowedGroupsArgs = {
+  filters?: InputMaybe<GroupFilter>;
+  pagination?: InputMaybe<OffsetPaginationInput>;
+};
+
+
+/** A stored value setting slots bind to: yours, or your organization's. A secret is never shown. */
+export type ManagementSettingValueAllowedRolesArgs = {
+  filters?: InputMaybe<ManagementRoleFilter>;
+  ordering?: Array<ManagementRoleOrdering>;
+  pagination?: InputMaybe<OffsetPaginationInput>;
+};
+
+
+/** A stored value setting slots bind to: yours, or your organization's. A secret is never shown. */
+export type ManagementSettingValueAllowedUsersArgs = {
+  filters?: InputMaybe<UserFilter>;
+  ordering?: Array<ManagementUserOrdering>;
+  pagination?: InputMaybe<OffsetPaginationInput>;
+};
+
+
+/** A stored value setting slots bind to: yours, or your organization's. A secret is never shown. */
+export type ManagementSettingValueDeniedGroupsArgs = {
+  filters?: InputMaybe<GroupFilter>;
+  pagination?: InputMaybe<OffsetPaginationInput>;
+};
+
+
+/** A stored value setting slots bind to: yours, or your organization's. A secret is never shown. */
+export type ManagementSettingValueDeniedUsersArgs = {
+  filters?: InputMaybe<UserFilter>;
+  ordering?: Array<ManagementUserOrdering>;
+  pagination?: InputMaybe<OffsetPaginationInput>;
+};
 
 /** One collaboration a collaboration invite grants, by its key, with the roles that hold inside it. */
 export type ManagementSharedCollaboration = {
@@ -2657,6 +2788,8 @@ export type Mutation = {
   cancelInvite: ManagementInvite;
   cancelRoleRequest: Scalars['ID']['output'];
   changeOrganizationOwner: ManagementOrganization;
+  /** Unbind a setting slot. */
+  clearSettingBinding: Scalars['ID']['output'];
   connectKommunityPartner: ManagementHub;
   createAlias: ManagementInstanceAlias;
   createAliasRule: ManagementAliasRule;
@@ -2671,6 +2804,8 @@ export type Mutation = {
   createOrganizationProfile: ManagementOrganizationProfile;
   createProfile: ManagementProfile;
   createRoleSet: ManagementRoleSet;
+  /** Store a value setting slots can be bound to: yours, or (owners and admins) the organization's. */
+  createSettingValue: ManagementSettingValue;
   declineDeviceCode: ManagementDeviceCode;
   declineHubDeviceCode: ManagementHubDeviceCode;
   /** Decline an invite to join an organization. */
@@ -2695,6 +2830,8 @@ export type Mutation = {
   deleteOrganizationProfile: Scalars['ID']['output'];
   deleteProfile: Scalars['ID']['output'];
   deleteRoleSet: Scalars['ID']['output'];
+  /** Delete a stored setting value and every binding to it. */
+  deleteSettingValue: Scalars['ID']['output'];
   disableTailnetLock: ManagementLayer;
   enableTailnetLock: ManagementLayer;
   fileBugReportIssue: ManagementBugReport;
@@ -2717,8 +2854,14 @@ export type Mutation = {
   revokeCollaborationGrant: Scalars['ID']['output'];
   revokeMandate: ManagementMandate;
   revokeOrganizationSessions: Scalars['Int']['output'];
+  /** Hide the hub from exactly these members of its organization (owner or admin only). A newly hidden member no longer sees or uses it, and their mandates and app logins on it end at once. */
+  setHubHiddenFrom: ManagementHub;
   setMembershipBrandHue: ManagementMembership;
   setMembershipNotifications: ManagementMembership;
+  /** Bind a setting slot of an app client, or of a service instance for a user or every user. */
+  setSettingBinding: ManagementSettingBinding;
+  /** Set who of the organization may use one of its setting values. Owners and admins only. */
+  setSettingValueAccess: ManagementSettingValue;
   unresolveBugReport: ManagementBugReport;
   unresolveReport: ManagementReport;
   updateAlias: ManagementInstanceAlias;
@@ -2731,6 +2874,8 @@ export type Mutation = {
   updateOrganizationProfile: ManagementOrganizationProfile;
   updateProfile: ManagementProfile;
   updateRoleSet: ManagementRoleSet;
+  /** Rename, re-tag or rotate a stored setting value. */
+  updateSettingValue: ManagementSettingValue;
 };
 
 
@@ -2781,6 +2926,11 @@ export type MutationCancelRoleRequestArgs = {
 
 export type MutationChangeOrganizationOwnerArgs = {
   input: ChangeOrganizationOwnerInput;
+};
+
+
+export type MutationClearSettingBindingArgs = {
+  input: ClearSettingBindingInput;
 };
 
 
@@ -2846,6 +2996,11 @@ export type MutationCreateProfileArgs = {
 
 export type MutationCreateRoleSetArgs = {
   input: CreateRoleSetInput;
+};
+
+
+export type MutationCreateSettingValueArgs = {
+  input: CreateSettingValueInput;
 };
 
 
@@ -2954,6 +3109,11 @@ export type MutationDeleteRoleSetArgs = {
 };
 
 
+export type MutationDeleteSettingValueArgs = {
+  input: DeleteSettingValueInput;
+};
+
+
 export type MutationDisableTailnetLockArgs = {
   input: TailnetLockInput;
 };
@@ -3049,6 +3209,11 @@ export type MutationRevokeOrganizationSessionsArgs = {
 };
 
 
+export type MutationSetHubHiddenFromArgs = {
+  input: SetHubHiddenFromInput;
+};
+
+
 export type MutationSetMembershipBrandHueArgs = {
   input: SetMembershipBrandHueInput;
 };
@@ -3056,6 +3221,16 @@ export type MutationSetMembershipBrandHueArgs = {
 
 export type MutationSetMembershipNotificationsArgs = {
   input: SetMembershipNotificationsInput;
+};
+
+
+export type MutationSetSettingBindingArgs = {
+  input: SetSettingBindingInput;
+};
+
+
+export type MutationSetSettingValueAccessArgs = {
+  input: SetSettingValueAccessInput;
 };
 
 
@@ -3118,6 +3293,11 @@ export type MutationUpdateRoleSetArgs = {
   input: UpdateRoleSetInput;
 };
 
+
+export type MutationUpdateSettingValueArgs = {
+  input: UpdateSettingValueInput;
+};
+
 /** Send a notification to one member of your organization. */
 export type NotifyMemberInput = {
   membership: Scalars['ID']['input'];
@@ -3161,6 +3341,27 @@ export type PotentialMapping = {
   serviceInstance?: Maybe<ManagementServiceInstance>;
   /** The requirement's version specifier (`>=12.1,<14`), if it named one. */
   wantsVersion?: Maybe<Scalars['String']['output']>;
+};
+
+/** A setting slot of the app, or of a service it maps, and what approval would bind it to. */
+export type PotentialSettingBinding = {
+  __typename?: 'PotentialSettingBinding';
+  /** Several values fit: pick one. */
+  ambiguous: Scalars['Boolean']['output'];
+  /** Required and unbound: approval is refused until a value is picked or entered. */
+  blocks: Scalars['Boolean']['output'];
+  /** The values you may use for the slot. */
+  candidates: Array<SettingCandidate>;
+  description?: Maybe<Scalars['String']['output']>;
+  hasDefault: Scalars['Boolean']['output'];
+  key: Scalars['String']['output'];
+  kind?: Maybe<Scalars['String']['output']>;
+  optional: Scalars['Boolean']['output'];
+  /** What is bound without a pick: the existing binding or the automatic one. */
+  picked?: Maybe<SettingCandidate>;
+  secret: Scalars['Boolean']['output'];
+  /** The service the slot belongs to. Null: the app's own slot. */
+  serviceInstance?: Maybe<ManagementServiceInstance>;
 };
 
 /** Temporary Credentials for a file upload that can be used by a Client (e.g. in a python datalayer) */
@@ -3253,6 +3454,8 @@ export type Query = {
   serviceRelease: ManagementServiceRelease;
   serviceReleases: Array<ManagementServiceRelease>;
   services: Array<ManagementService>;
+  settingBindings: Array<ManagementSettingBinding>;
+  settingValues: Array<ManagementSettingValue>;
   socialAccount: ManagementSocialAccount;
   socialAccounts: Array<ManagementSocialAccount>;
   usedAlias: ManagementUsedAlias;
@@ -3592,6 +3795,16 @@ export type QueryServicesArgs = {
 };
 
 
+export type QuerySettingBindingsArgs = {
+  pagination?: InputMaybe<OffsetPaginationInput>;
+};
+
+
+export type QuerySettingValuesArgs = {
+  pagination?: InputMaybe<OffsetPaginationInput>;
+};
+
+
 export type QuerySocialAccountArgs = {
   id: Scalars['ID']['input'];
 };
@@ -3703,6 +3916,13 @@ export type ServiceInstanceMappingFilter = {
   search?: InputMaybe<Scalars['String']['input']>;
 };
 
+/** Hide a hub from some members of its organization: exactly the memberships given (an empty list shows it to everyone again). */
+export type SetHubHiddenFromInput = {
+  id: Scalars['ID']['input'];
+  /** The memberships the hub is hidden from from now on. Not the owner's, an admin's, or the membership the hub was registered with. */
+  memberships: Array<Scalars['ID']['input']>;
+};
+
 export type SetMembershipBrandHueInput = {
   brandChroma?: InputMaybe<Scalars['Float']['input']>;
   brandHue?: InputMaybe<Scalars['Float']['input']>;
@@ -3713,6 +3933,51 @@ export type SetMembershipBrandHueInput = {
 export type SetMembershipNotificationsInput = {
   allow: Scalars['Boolean']['input'];
   organization: Scalars['ID']['input'];
+};
+
+export type SetSettingBindingInput = {
+  client?: InputMaybe<Scalars['ID']['input']>;
+  /** For a service instance: the default for every user (owners and admins; organization values only). */
+  forAllUsers?: Scalars['Boolean']['input'];
+  key: Scalars['String']['input'];
+  serviceInstance?: InputMaybe<Scalars['ID']['input']>;
+  /** For a service instance: whose binding. Left out: yours, or with forAllUsers the default. */
+  user?: InputMaybe<Scalars['ID']['input']>;
+  value: Scalars['ID']['input'];
+};
+
+export type SetSettingValueAccessInput = {
+  allowedGroups?: InputMaybe<Array<Scalars['ID']['input']>>;
+  allowedRoles?: InputMaybe<Array<Scalars['ID']['input']>>;
+  allowedUsers?: InputMaybe<Array<Scalars['ID']['input']>>;
+  deniedGroups?: InputMaybe<Array<Scalars['ID']['input']>>;
+  deniedUsers?: InputMaybe<Array<Scalars['ID']['input']>>;
+  id: Scalars['ID']['input'];
+};
+
+export type SettingBindingPickInput = {
+  key: Scalars['String']['input'];
+  /** The new value's name. Left out: the slot's key. */
+  name?: InputMaybe<Scalars['String']['input']>;
+  /** A new value, stored as yours (of the slot's kind and secrecy). */
+  newValue?: InputMaybe<Scalars['String']['input']>;
+  /** A value from the slot's candidates. */
+  valueId?: InputMaybe<Scalars['ID']['input']>;
+};
+
+/** A value a setting slot could be bound to. */
+export type SettingCandidate = {
+  __typename?: 'SettingCandidate';
+  id: Scalars['ID']['output'];
+  kind?: Maybe<Scalars['String']['output']>;
+  /** A secret value's last characters. */
+  last4?: Maybe<Scalars['String']['output']>;
+  name: Scalars['String']['output'];
+  /** The organization's value, not your own. */
+  organizationValue: Scalars['Boolean']['output'];
+  secret: Scalars['Boolean']['output'];
+  /** A plain value itself. Null for a secret. */
+  value?: Maybe<Scalars['String']['output']>;
 };
 
 export type SharedCollaborationInput = {
@@ -3864,6 +4129,14 @@ export type UpdateRoleSetInput = {
   roles?: InputMaybe<Array<Scalars['ID']['input']>>;
 };
 
+export type UpdateSettingValueInput = {
+  id: Scalars['ID']['input'];
+  kind?: InputMaybe<Scalars['String']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+  /** A new value: the old one is replaced (rotated). */
+  value?: InputMaybe<Scalars['String']['input']>;
+};
+
 /**
  * A User of the System
  *
@@ -3887,6 +4160,8 @@ export type ValidationResult = {
   existingDevice?: Maybe<ManagementDevice>;
   mappings: Array<PotentialMapping>;
   reason?: Maybe<Scalars['String']['output']>;
+  /** The setting slots and their bindings. */
+  settings: Array<PotentialSettingBinding>;
   valid: Scalars['Boolean']['output'];
 };
 

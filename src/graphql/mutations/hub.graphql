@@ -14,3 +14,9 @@ mutation ProbeHub($input: ProbeHubInput!) {
     ...Hub
   }
 }
+
+mutation SetHubHiddenFrom($input: SetHubHiddenFromInput!) {
+  setHubHiddenFrom(input: $input) {
+    ...Hub
+  }
+}

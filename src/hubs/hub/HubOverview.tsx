@@ -25,6 +25,7 @@ import { formatDistanceToNow } from "date-fns"
 import { HubStatusBadge } from "../HubStatusBadge"
 import { AdminOnly } from "../../components/AdminOnly"
 import { HubProbeCard } from "./HubProbeCard"
+import { HubVisibilityCard } from "./HubVisibilityCard"
 
 export default function HubOverview() {
   const { orgId, name } = useParams<{ orgId: string; name: string }>()
@@ -183,6 +184,8 @@ export default function HubOverview() {
       <HubHealthCard hub={hub} />
 
       <HubProbeCard hub={hub} orgId={orgId} />
+
+      <HubVisibilityCard hub={hub} orgId={orgId} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {sections.map((section) => (

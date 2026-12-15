@@ -19,6 +19,23 @@ fragment ListHub  on ManagementHub {
 fragment Hub on ManagementHub {
   id
   name 
+  hiddenFrom {
+    id
+    isScoped
+    roles {
+      id
+      identifier
+    }
+    user {
+      id
+      username
+      profile {
+        avatar {
+          presignedUrl
+        }
+      }
+    }
+  }
   online
   lastHealthy
   lastSeenAt
