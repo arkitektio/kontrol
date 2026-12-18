@@ -12,6 +12,9 @@ query ValidateDeviceCode($deviceCode: ID!, $hub: ID!, $code: String!) {
       id
       name
     }
+    settings {
+      ...PotentialSettingBinding
+    }
     mappings {
       key
       wantsVersion

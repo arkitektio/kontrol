@@ -93,6 +93,7 @@ const Home = lazyDefault(() => import('./Home'))
 const Invite = lazyDefault(() => import('./invite/Invite'))
 const InvitePage = lazyNamed(() => import('./invite/InvitePage'), 'InvitePage')
 const Invites = lazyDefault(() => import('./invite/Invites'))
+const AppSettings = lazyDefault(() => import('./app-settings/AppSettings'))
 const DeepLinkPage = lazyDefault(() => import('./links/DeepLinkPage'))
 const SmartLinkPage = lazyDefault(() => import('./links/SmartLinkPage'))
 const AdminPage = lazyDefault(() => import('./admin/AdminPage'))
@@ -451,6 +452,10 @@ export function createRoutes() {
                 {
                   path: 'invites',
                   element: <AuthenticatedRoute><Invites /></AuthenticatedRoute>,
+                },
+                {
+                  path: 'app-settings',
+                  element: <AuthenticatedRoute><AppSettings /></AuthenticatedRoute>,
                 },
                 {
                   path: 'invites/:id',

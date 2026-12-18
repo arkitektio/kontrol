@@ -1,0 +1,58 @@
+# A stored value setting slots bind to: yours, or the organization's. A secret's
+# text never comes back, only its last characters.
+fragment SettingValue on ManagementSettingValue {
+  id
+  name
+  kind
+  secret
+  last4
+  value
+  createdAt
+  rotatedAt
+  organization {
+    id
+  }
+  owner {
+    id
+    username
+  }
+  allowedUsers {
+    id
+    username
+  }
+  allowedRoles {
+    id
+    identifier
+  }
+  deniedUsers {
+    id
+    username
+  }
+}
+
+# One slot of the app on the approval page: the values it may take and lok's pick.
+fragment PotentialSettingBinding on PotentialSettingBinding {
+  key
+  kind
+  description
+  secret
+  optional
+  hasDefault
+  ambiguous
+  blocks
+  serviceInstance {
+    id
+    instanceId
+  }
+  candidates {
+    id
+    name
+    secret
+    last4
+    value
+    organizationValue
+  }
+  picked {
+    id
+  }
+}

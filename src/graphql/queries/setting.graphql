@@ -1,0 +1,6 @@
+# Your own values and those of the organizations you fully belong to.
+query SettingValues {
+  settingValues {
+    ...SettingValue
+  }
+}

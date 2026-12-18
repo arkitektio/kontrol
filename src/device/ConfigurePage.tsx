@@ -9,6 +9,8 @@ import { toastError } from "@/lib/errors";
 import { QueryError } from "@/components/status";
 
 import { useState, useEffect, useMemo } from "react";
+import { SettingPicks } from "./SettingPicks";
+import { type Picks, pickInputs, picksResolve } from "./settingPicks";
 import { useForm, Controller } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -92,6 +94,7 @@ export function ConfigurePage() {
   const [deviceName, setDeviceName] = useState("");
   const [deviceNotice, setDeviceNotice] = useState<string | null>(null);
   const [allowMesh, setAllowMesh] = useState(true);
+  const [settingPicks, setSettingPicks] = useState<Picks>({});
 
   const { effectiveHueForOrg, effectiveChromaForOrg, activeOrgId } = useActiveOrganization();
 
@@ -111,6 +114,8 @@ export function ConfigurePage() {
     const remembered = priorAuthorizations.find((p) => hubIds.has(p.hub.id))?.hub.id;
     setValue("hub", requested ?? remembered ?? compData.hubs[0].id);
   }, [compData, hubHint, priorAuthorizations, selectedHub, setValue]);
+
+  useEffect(() => setSettingPicks({}), [selectedHub]);
 
   // `sub` is the user id the app's last token was issued for. A mismatch with the
   // signed-in account usually means a shared machine or a stale browser session,
@@ -195,14 +200,26 @@ export function ConfigurePage() {
     );
   };
   const unmet = hasValidation ? mappings.filter((m) => m.satisfied === false && !declinedRequirements.has(m.key)).length : 0;
-  const canAllow = hasValidation && validationData!.validateDeviceCode.valid;
+  // lok refuses an app slot it cannot bind itself; a pick here binds it, so those
+  // reasons (one line each) give way once every such slot has a value.
+  const settingSlots = validationData?.validateDeviceCode?.settings ?? [];
+  const appBlocks = settingSlots.filter((s) => s.blocks && !s.serviceInstance).length;
+  const reasonLines = validationData?.validateDeviceCode.reason?.split("\n").length ?? 0;
+  const onlySettingsBlock = appBlocks > 0 && reasonLines === appBlocks;
+  const picksDone = picksResolve(settingSlots, settingPicks);
+  const canAllow =
+    hasValidation && (validationData!.validateDeviceCode.valid || (onlySettingsBlock && picksDone));
   // Why "Allow access" is disabled, once a hub is picked and the check has run.
   const blockedReason = !selectedHub || validating
     ? null
     : validationError
       ? `Couldn't check this request against the hub: ${validationError.message}`
       : validationData && !validationData.validateDeviceCode.valid
-        ? validationData.validateDeviceCode.reason || "This app can't be connected to the selected hub."
+        ? onlySettingsBlock
+          ? picksDone
+            ? null
+            : "Pick or enter a value for each required setting."
+          : validationData.validateDeviceCode.reason || "This app can't be connected to the selected hub."
         : null;
 
   // Devices are keyed per organization. `existingDevice` is only known once validation
@@ -243,6 +260,7 @@ export function ConfigurePage() {
             hub: selectedHub,
             declinedRequirements: Array.from(declinedRequirements),
             allowIonscale: allowMesh,
+            settingBindings: pickInputs(settingSlots, settingPicks),
             // Only send a name when a new device will actually be created; for an
             // existing device the backend ignores it, so don't imply otherwise.
             ...(willCreateNewDevice ? { deviceName: deviceName.trim() || undefined } : {}),
@@ -540,6 +558,15 @@ export function ConfigurePage() {
                   </div>
                 </CollapsibleContent>
               </Collapsible>
+            )}
+
+            {hasValidation && (
+              <SettingPicks
+                slots={settingSlots}
+                picks={settingPicks}
+                onChange={setSettingPicks}
+                organizationId={selectedComp?.organization.id}
+              />
             )}
 
             {/* Mesh access */}

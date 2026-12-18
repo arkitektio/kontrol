@@ -1,0 +1,21 @@
+mutation CreateSettingValue($input: CreateSettingValueInput!) {
+  createSettingValue(input: $input) {
+    ...SettingValue
+  }
+}
+
+mutation UpdateSettingValue($input: UpdateSettingValueInput!) {
+  updateSettingValue(input: $input) {
+    ...SettingValue
+  }
+}
+
+mutation DeleteSettingValue($input: DeleteSettingValueInput!) {
+  deleteSettingValue(input: $input)
+}
+
+mutation SetSettingValueAccess($input: SetSettingValueAccessInput!) {
+  setSettingValueAccess(input: $input) {
+    ...SettingValue
+  }
+}

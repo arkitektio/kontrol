@@ -84,6 +84,7 @@ export function OrganizationSidebar() {
     const resourceItems: { to: string; label: string; icon: typeof Layers; exact?: boolean; exclude?: string }[] = [
         { to: `${base}/hubs`, label: "Hubs", icon: Layers },
         { to: `${base}/clients`, label: "Clients", icon: AppWindow },
+        { to: `${base}/app-settings`, label: "App Settings", icon: KeyRound },
         { to: `${base}/bug-reports`, label: "Bug Reports", icon: Bug },
         { to: `${base}/service-instances`, label: "Service Instances", icon: Server },
         { to: `${base}/mesh`, label: "Mesh", icon: Network },
