@@ -8,6 +8,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { Kind, parse, print, visit } from 'graphql'
 
 const PLACEHOLDER = '__ME_QUERY__'
 
@@ -58,6 +59,45 @@ function buildDocument(operation, fragments) {
   return [operation, ...needed].join('\n')
 }
 
+/**
+ * Add `__typename` to every selection set below the operation root, as Apollo
+ * does to each query it sends (addTypenameToDocument). The response then has
+ * the shape Apollo expects from its own request: without the type names the
+ * cache cannot normalise the objects, and stores a second, detached copy of
+ * each that later mutations never update.
+ */
+function withTypenames(text) {
+  const typename = { kind: Kind.FIELD, name: { kind: Kind.NAME, value: '__typename' } }
+  return print(
+    visit(parse(text), {
+      SelectionSet: {
+        enter(node, _key, parent) {
+          if (parent && parent.kind === Kind.OPERATION_DEFINITION) return undefined
+          const has = node.selections.some(
+            (selection) => selection.kind === Kind.FIELD && selection.name.value.startsWith('__'),
+          )
+          if (has) return undefined
+          return { ...node, selections: [...node.selections, typename] }
+        },
+      },
+    }),
+  )
+}
+
+/**
+ * The text of one named query from a file under src/graphql, with its fragment
+ * closure and type names, on one line. Also used by scripts/prerender.mjs for
+ * the per-route queries in the route map.
+ */
+export function bootDocument(root, file, name) {
+  const source = readFileSync(join(root, 'src/graphql', file), 'utf8').replace(/#[^\n]*/g, '')
+  const start = new RegExp(`\\bquery\\s+${name}\\b`).exec(source)
+  if (!start) throw new Error(`boot-query: no query ${name} in src/graphql/${file}`)
+  const operation = readBlock(source, start.index)
+  const fragments = collectFragments(join(root, 'src/graphql'))
+  return withTypenames(buildDocument(operation, fragments)).replace(/\s+/g, ' ').trim()
+}
+
 export function bootQueryPlugin({ root }) {
   return {
     name: 'kontrol-boot-query',
@@ -65,13 +105,8 @@ export function bootQueryPlugin({ root }) {
       order: 'pre',
       handler(html) {
         if (!html.includes(PLACEHOLDER)) return html
-        const operation = readFileSync(join(root, 'src/graphql/queries/me.graphql'), 'utf8').trim()
-        const fragments = collectFragments(join(root, 'src/graphql'))
-        const document = buildDocument(operation, fragments)
-          .replace(/#[^\n]*/g, '')
-          .replace(/\s+/g, ' ')
-          .trim()
-        return html.replace(PLACEHOLDER, JSON.stringify(document).slice(1, -1))
+        const text = bootDocument(root, 'queries/me.graphql', 'Me')
+        return html.replace(PLACEHOLDER, JSON.stringify(text).slice(1, -1))
       },
     },
   }

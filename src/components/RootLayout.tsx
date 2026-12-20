@@ -5,7 +5,15 @@ import { ThemeProvider } from '@/providers/ThemeProvider'
 import { ThemeQueryParamSync } from '@/providers/ThemeQueryParamSync'
 import { MembershipHueSync } from '@/providers/MembershipHueSync'
 import LavaBackground from './LavaBackground'
-import { Toaster } from './ui/sonner'
+import { lazy, Suspense } from 'react'
+
+// sonner is one of the largest pieces of the entry chunk and draws nothing until
+// there is a toast, so it loads beside the app instead of in front of it. The
+// import starts here, at module evaluation, not on first render: a toast fired
+// before the Toaster has mounted is dropped, and this keeps that window to the
+// first moments of boot.
+const toasterModule = import('./ui/sonner')
+const Toaster = lazy(() => toasterModule.then((m) => ({ default: m.Toaster })))
 
 export default function RootLayout() {
 
@@ -20,7 +28,7 @@ export default function RootLayout() {
           </ErrorBoundary>
     </SidebarProvider>
     {/* Every toast in the app (toastError included) renders here; without it they were silently dropped. */}
-    <Toaster richColors closeButton />
+    <Suspense fallback={null}><Toaster richColors closeButton /></Suspense>
     </ThemeProvider>
   )
 }
@@ -35,7 +43,7 @@ export const ErrorLayout = ({ children }: { children: React.ReactNode }) => {
         {children}
       </ErrorBoundary>
     </SidebarProvider>
-    <Toaster richColors closeButton />
+    <Suspense fallback={null}><Toaster richColors closeButton /></Suspense>
     </ThemeProvider>
   )
 }

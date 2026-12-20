@@ -1,36 +1,26 @@
 import { Apollo, client } from './Apollo'
 import { AuthContextProvider } from './auth'
 import { ErrorBoundary } from './components/ErrorBoundary'
-import Router from './Router'
+import Router, { preloadRoute } from './Router'
 import { wasAuthenticated } from './lib/allauth'
+import { waitForBootRoute } from './lib/bootRoute'
 import { MeDocument } from './graphql/queries/me.generated'
 
-// Speculative boot work for returning users. index.html already started both
-// the session check and — when the CSRF cookie was there to send — the `Me`
-// query, in parallel with the bundle download. Adopt that response into the
-// Apollo cache so the hooks find it already there; if it didn't run, failed, or
-// came back with errors, fall back to querying normally. Also warm the chunks
-// the redirect chain is about to need. All best-effort: a 403 (no CSRF cookie)
-// or a stale hint just means the hooks fetch as they always did.
+// Speculative boot work, done while the module graph is still evaluating
+// rather than when the first render gets to it.
+//
+// The page chunk for the URL being opened: React.lazy would only ask for it
+// once the session check had resolved and the layout had mounted. <AuthGate>
+// waits for it, so the page renders without a Suspense fallback in between.
+waitForBootRoute(preloadRoute(window.location.pathname))
+
+// `Me`, for returning users: every part of the shell reads it. index.html has
+// usually sent it already, in parallel with the bundle download, and
+// bootQueryLink (src/lib/bootQueries.ts) answers this from that response; if it
+// did not run or failed, this is the request. Best-effort either way: a stale
+// hint or a missing CSRF cookie just means the hooks ask again.
 if (wasAuthenticated()) {
-  const prefetched = (window as { __kontrolBoot?: { me?: Promise<unknown> } }).__kontrolBoot?.me
-
-  const adopt = async () => {
-    const body = (await prefetched) as { data?: Record<string, unknown>, errors?: unknown[] } | null
-    if (!body?.data || body.errors?.length) throw new Error('no usable prefetch')
-    client.writeQuery({ query: MeDocument, data: body.data })
-  }
-
-  const fallback = () => { client.query({ query: MeDocument, fetchPolicy: 'cache-first' }).catch(() => {}) }
-
-  if (prefetched) adopt().catch(fallback)
-  else fallback()
-
-  const path = window.location.pathname
-  if (path === '/' || path === '/home') {
-    void import('./Home')
-    void import('./OrganizationDashboard')
-  }
+  client.query({ query: MeDocument }).catch(() => {})
 }
 
 function App () {

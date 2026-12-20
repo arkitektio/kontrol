@@ -4,6 +4,10 @@ import { Apollo } from './Apollo'
 import { AuthContextProvider } from './auth'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { createRoutes, RouteFallback } from './Router'
+import { DetailLayout } from './components/layouts/DetailLayout'
+import LavaBackground from './components/LavaBackground'
+import { ShellSkeleton } from './components/skeletons'
+import { SidebarProvider } from './components/ui/sidebar'
 
 /**
  * Build-time entry for scripts/prerender.mjs. Mirrors the provider stack in
@@ -30,3 +34,27 @@ export function App({ path }: { path: string }) {
     </Apollo>
   )
 }
+
+/**
+ * The static app shell the boot script shows a returning user before the
+ * bundle has loaded: ShellSkeleton inside the same wrappers RootLayout gives
+ * the real layout (minus the theme provider: the boot script has already put
+ * the theme class on <html>).
+ */
+export function Shell() {
+  return (
+    <>
+      <LavaBackground className="fixed inset-0 -z-10" dull />
+      <SidebarProvider>
+        <ShellSkeleton />
+      </SidebarProvider>
+    </>
+  )
+}
+
+/**
+ * For the route map: the real route tree, and the layout whose routes the
+ * static shell stands in for (compared by identity in scripts/prerender.mjs).
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export { createRoutes, DetailLayout }

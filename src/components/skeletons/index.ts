@@ -23,3 +23,4 @@ export {
   type SkeletonVariant,
 } from "./archetypes"
 export { RouteSkeleton } from "./RouteSkeleton"
+export { ShellSkeleton, IdentitySkeleton } from "./ShellSkeleton"

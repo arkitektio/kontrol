@@ -4,4 +4,3 @@ src/auth/routing.tsx: error TS7006: Parameter 'auth' implicitly has an 'any' typ
 src/auth/routing.tsx: error TS7006: Parameter 'flow' implicitly has an 'any' type.
 src/auth/routing.tsx: error TS7031: Binding element 'children' implicitly has an 'any' type.
 src/auth/routing.tsx: error TS7031: Binding element 'children' implicitly has an 'any' type.
-src/components/ProviderIcon.tsx: error TS2769: No overload matches this call.

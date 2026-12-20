@@ -98,39 +98,137 @@
         })
         .catch(function () { return null; });
 
-      // Returning authenticated visitors also need `Me` before the shell can
-      // render anything but a skeleton. Fire it here too, rather than after the
-      // bundle has parsed (src/App.tsx used to be the earliest point), so it
-      // overlaps the download. Gated on the non-sensitive
-      // kontrol-was-authenticated hint and on the CSRF cookie already existing
-      // — a returning browser has one; a first visit doesn't, and the POST
-      // would just 403. src/App.tsx primes the Apollo cache with the result and
-      // falls back to a normal query if anything here failed. The query text is
-      // injected at build time from src/graphql/queries/me.graphql by
-      // scripts/vite-plugin-boot-query.mjs.
+      // Everything below works from the URL alone, before any of the bundle has
+      // arrived, using the route map scripts/prerender.mjs writes into this
+      // script at build time ({f: files, d: their imports, q: queries, r: routes};
+      // null in dev,
+      // where none of it runs and src/App.tsx does the same work later).
+      //
+      // 1. Preload the page chunks of the route being opened. They are otherwise
+      //    requested only once the entry chunk has run, the session check has
+      //    resolved and the layout has rendered.
+      // 2. For a returning visitor (the non-sensitive kontrol-was-authenticated
+      //    hint): put the static app shell on screen at once (the second script,
+      //    in <body>, does that), and send the queries that page will ask for,
+      //    `Me` first. Those need the CSRF cookie: a returning browser has one,
+      //    a first visit doesn't, and the POST would just 403.
+      //    src/lib/bootQueries.ts hands the responses to Apollo.
+      //
+      // The `Me` text is injected from src/graphql/queries/me.graphql by
+      // scripts/vite-plugin-boot-query.mjs; the other texts are in the map.
       (function () {
         try {
-          if (localStorage.getItem("kontrol-was-authenticated") !== "1") return;
+          var MAP = /*__ROUTE_MAP__*/null;
+          var returning = localStorage.getItem("kontrol-was-authenticated") === "1";
+
+          // The landing page only forwards a signed-in visitor to /home. Go
+          // there now, so the pitch is never painted for them. If the hint is
+          // stale they get the login form, which leads back to /home.
+          if (returning && location.pathname === "/") {
+            history.replaceState(history.state, "", "/home" + location.search + location.hash);
+          }
+
+          // The most specific route whose pattern fits: static segments
+          // outrank parameters, and a splat ranks last.
+          var route = null, params = {}, best = -1;
+          var segs = location.pathname.replace(/\/+$/, "").split("/");
+          var routes = MAP ? MAP.r : [];
+          for (var i = 0; i < routes.length; i++) {
+            var ps = routes[i][0].replace(/\/+$/, "").split("/");
+            var found = {}, score = 1, ok = true, splat = false;
+            for (var j = 0; j < ps.length; j++) {
+              if (ps[j] === "*") { splat = true; score--; break; }
+              if (j >= segs.length) { ok = false; break; }
+              if (ps[j].charAt(0) === ":") found[ps[j].slice(1)] = decodeURIComponent(segs[j]);
+              else if (ps[j] === segs[j]) score += 2;
+              else { ok = false; break; }
+            }
+            if (!ok || (!splat && ps.length !== segs.length)) continue;
+            if (score > best) { best = score; route = routes[i]; params = found; }
+          }
+
+          if (route) {
+            // The page chunks and, through MAP.d, everything they import.
+            var todo = route[2].slice(), seen = {};
+            while (todo.length) {
+              var file = todo.pop();
+              if (seen[file]) continue;
+              seen[file] = true;
+              todo = todo.concat(MAP.d[file]);
+              var link = document.createElement("link");
+              link.rel = "modulepreload";
+              link.crossOrigin = "";
+              link.href = "/assets/" + MAP.f[file];
+              document.head.appendChild(link);
+            }
+            if (returning && route[1]) window.__kontrolShell = true;
+          }
+
           var csrf = /(^|;\s*)csrftoken=([^;]*)/.exec(document.cookie);
-          if (!csrf) return;
-          window.__kontrolBoot.me = fetch("/lok/managementgraphql/", {
-            method: "POST",
-            credentials: "include",
-            headers: {
-              "content-type": "application/json",
-              accept: "application/json",
-              "X-CSRFToken": decodeURIComponent(csrf[2]),
-            },
-            body: JSON.stringify({ operationName: "Me", query: "__ME_QUERY__", variables: {} }),
-          })
-            .then(function (r) { return r.json(); })
-            .catch(function () { return null; });
+          if (!returning || !csrf) return;
+          var token = decodeURIComponent(csrf[2]);
+          window.__kontrolQueries = [];
+          var send = function (name, query, variables) {
+            window.__kontrolQueries.push({
+              n: name,
+              v: variables,
+              p: fetch("/lok/managementgraphql/", {
+                method: "POST",
+                credentials: "include",
+                headers: {
+                  "content-type": "application/json",
+                  accept: "application/json",
+                  "X-CSRFToken": token,
+                },
+                body: JSON.stringify({ operationName: name, query: query, variables: variables }),
+              })
+                .then(function (r) { return r.json(); })
+                .catch(function () { return null; }),
+            });
+          };
+          // A ":name" string in a variables template stands for that route parameter.
+          var fill = function (value) {
+            if (typeof value === "string") return value.charAt(0) === ":" ? params[value.slice(1)] : value;
+            if (!value || typeof value !== "object") return value;
+            var out = Array.isArray(value) ? [] : {};
+            for (var key in value) out[key] = fill(value[key]);
+            return out;
+          };
+
+          send("Me", "__ME_QUERY__", {});
+          if (route) {
+            for (var q = 0; q < route[3].length; q++) {
+              var spec = MAP.q[route[3][q]];
+              send(spec[0], spec[1], fill(spec[2]));
+            }
+          }
         } catch (e) {}
       })();
     </script>
   </head>
   <body>
     <div id="root"></div>
+    <!--__BOOT_SHELL__-->
+    <script>
+      // The static app shell (the <template> above, rendered from ShellSkeleton
+      // by scripts/prerender.mjs) goes on screen here, before the bundle has
+      // downloaded, when the script in <head> decided this is a returning
+      // visitor on a page that uses it. It replaces whatever #root held, which
+      // for "/" is the prerendered landing page; src/main.tsx sees the
+      // attribute and mounts fresh instead of hydrating.
+      (function () {
+        try {
+          if (!window.__kontrolShell) return;
+          var template = document.getElementById("boot-shell");
+          var root = document.getElementById("root");
+          if (!template || !root) { window.__kontrolShell = false; return; }
+          root.textContent = "";
+          root.appendChild(template.content.cloneNode(true));
+          root.setAttribute("data-boot-shell", "");
+          performance.mark("kontrol:shell");
+        } catch (e) { window.__kontrolShell = false; }
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

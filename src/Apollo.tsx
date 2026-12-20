@@ -5,6 +5,7 @@ import { ApolloProvider } from "@apollo/client/react";
 import { getCSRFToken } from "./lib/django";
 import { getAuth, wasAuthenticated } from "./lib/allauth";
 import fragment from "./api/fragments";
+import { bootQueryLink } from "./lib/bootQueries";
 
 
 
@@ -48,7 +49,9 @@ import fragment from "./api/fragments";
   });
 
 export const client = new ApolloClient({
-  link: sessionLink.concat(authLink).concat(httpLink),
+  // bootQueryLink first: a response the boot script already fetched never
+  // reaches the links that would send it again.
+  link: bootQueryLink.concat(sessionLink).concat(authLink).concat(httpLink),
 
   cache: new InMemoryCache({
     possibleTypes: fragment.possibleTypes

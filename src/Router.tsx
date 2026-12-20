@@ -1,6 +1,7 @@
-import { Suspense, lazy, type ComponentType } from 'react'
+import { Suspense, isValidElement, type ComponentType } from 'react'
 import {
   createBrowserRouter,
+  matchRoutes,
   RouterProvider,
   type LoaderFunctionArgs,
 } from 'react-router-dom'
@@ -11,7 +12,6 @@ import { ConfigureLayout } from './components/layouts/ConfigureLayout'
 import { DetailLayout } from './components/layouts/DetailLayout'
 import { LandingLayout } from './components/layouts/LandingLayout'
 import { OrganizationSidebar } from './components/sidebars/OrganizationSidebar'
-import { ProfileSidebar } from './components/sidebars/ProfileSidebar'
 import { SidebarBackHeader } from './components/SidebarBackHeader'
 import RootLayout, { ErrorLayout } from './components/RootLayout'
 import { LoadingScreen } from './components/LoadingScreen'
@@ -29,15 +29,51 @@ import Landing from './Landing'
 // desktop app, and a lazy chunk would be a round trip before that hand-off.
 import AuthCallbackRelay from './auth/AuthCallbackRelay'
 
-function lazyDefault(load: () => Promise<{ default: ComponentType<any> }>) {
-  return lazy(load)
+/**
+ * A page in its own chunk. Like React.lazy, with one difference that matters at
+ * boot: once the chunk has loaded, the first render is synchronous.
+ *
+ * React.lazy always suspends its first render, loaded or not, and a Suspense
+ * boundary that has shown its fallback keeps it up for at least 300 ms (React
+ * throttles the reveal). On a cold load that put a fixed 300 ms between the
+ * app shell and the page, however fast the chunk arrived. Here a page whose
+ * chunk is already in (preloadRoute below, which <AuthGate> waits for) renders
+ * straight away, so the boundary never shows a fallback in the first place.
+ *
+ * `__load` starts the chunk and resolves when it is usable; it never rejects.
+ * `__loader` is the bare import(), which scripts/prerender.mjs reads to
+ * resolve the page to its built file for the route map in index.html.
+ */
+type Loader = () => Promise<Record<string, unknown>>
+type Loadable = { __load?: () => Promise<void>, __loader?: Loader }
+
+function lazyPage(loader: Loader, exportName: string) {
+  let Page: ComponentType<any> | undefined
+  let failure: unknown
+  let pending: Promise<void> | undefined
+
+  const load = () =>
+    (pending ??= loader().then(
+      (module) => { Page = module[exportName] as ComponentType<any> },
+      // Kept, and thrown from render: the ErrorBoundary above the route turns
+      // a failed chunk fetch into the "update available" page (staleBundle.ts).
+      (error: unknown) => { failure = error ?? new Error('page failed to load') },
+    ))
+
+  function LazyPage(props: Record<string, unknown>) {
+    if (failure !== undefined) throw failure
+    if (!Page) throw load() // suspends: the boundary retries when it settles
+    return <Page {...props} />
+  }
+  return Object.assign(LazyPage, { __load: load, __loader: loader })
 }
 
-function lazyNamed(load: () => Promise<Record<string, unknown>>, exportName: string) {
-  return lazy(async () => {
-    const module = await load()
-    return { default: module[exportName] as ComponentType<any> }
-  })
+function lazyDefault(loader: Loader) {
+  return lazyPage(loader, 'default')
+}
+
+function lazyNamed(loader: Loader, exportName: string) {
+  return lazyPage(loader, exportName)
 }
 
 function lazyLoader(
@@ -58,6 +94,10 @@ const generateRecoveryCodesModule = () => import('./mfa/GenerateRecoveryCodes')
 const listWebAuthnModule = () => import('./mfa/ListWebAuthn')
 const mfaOverviewModule = () => import('./mfa/MFAOverview')
 const recoveryCodesModule = () => import('./mfa/RecoveryCodes')
+
+// Lazy although it is layout, not a page: it is the only thing in the shell
+// that needs the provider icons (react-icons), and only /profile shows it.
+const ProfileSidebar = lazyNamed(() => import('./components/sidebars/ProfileSidebar'), 'ProfileSidebar')
 
 const Account = lazyDefault(() => import('./Account'))
 const ChangeEmail = lazyDefault(() => import('./account/ChangeEmail'))
@@ -607,7 +647,7 @@ export function createRoutes() {
               ],
             },
             {
-              element: <DetailLayout sidebar={<ProfileSidebar />} header={<SidebarBackHeader />} />,
+              element: <DetailLayout sidebar={<Suspense fallback={null}><ProfileSidebar /></Suspense>} header={<SidebarBackHeader />} />,
               children: [
                 {
                   path: '/profile',
@@ -725,10 +765,49 @@ export function createRoutes() {
   return routes
 }
 
+let appRoutes: ReturnType<typeof createRoutes> | undefined
 let browserRouter: ReturnType<typeof createBrowserRouter> | undefined
 
+/** The loaders of every lazy component inside a route element, wrappers included. */
+function loadersIn(node: unknown, into: Array<() => Promise<unknown>>) {
+  if (Array.isArray(node)) {
+    for (const child of node) loadersIn(child, into)
+    return
+  }
+  if (!isValidElement(node)) return
+  const load = (node.type as Loadable).__load
+  if (load) into.push(load)
+  // Every prop, not only children: a layout takes its sidebar as a prop.
+  for (const value of Object.values(node.props as Record<string, unknown>)) loadersIn(value, into)
+}
+
+/**
+ * Start downloading the page chunks for a path, without rendering anything.
+ *
+ * A lazy page is otherwise requested only when React first renders it, which on
+ * a cold load is after the session check has resolved and the layout has
+ * mounted. App.tsx calls this while the module graph is still evaluating, so
+ * the chunk is in flight during that wait, and <AuthGate> holds the shell
+ * placeholder until the returned promise settles. In a production build the boot
+ * script in index.html has usually preloaded the same files already (from the
+ * route map scripts/prerender.mjs writes) and this resolves from the module
+ * map; in dev, and for any route the map misses, this is what starts them.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function preloadRoute(pathname: string): Promise<void> {
+  appRoutes ??= createRoutes()
+  const loads: Array<() => Promise<unknown>> = []
+  for (const match of matchRoutes(appRoutes, pathname) ?? []) {
+    loadersIn((match.route as { element?: unknown }).element, loads)
+  }
+  // Resolves when every page of the route is usable or has failed; a failure
+  // surfaces when the page renders, through the ErrorBoundary.
+  return Promise.all(loads.map((load) => load())).then(() => undefined)
+}
+
 export default function BaseRouter() {
-  browserRouter ??= createBrowserRouter(createRoutes())
+  appRoutes ??= createRoutes()
+  browserRouter ??= createBrowserRouter(appRoutes)
   return (
     <ErrorBoundary>
       <Suspense fallback={<RouteFallback />}>

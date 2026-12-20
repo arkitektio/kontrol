@@ -3,7 +3,7 @@ import { useMeQuery } from "@/graphql/queries/me.generated"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "./components/ui/card"
 import { Button } from "./components/ui/button"
 import { ArrowRight, Building, Plus, User } from "lucide-react"
-import { LoadingScreen } from "./components/LoadingScreen"
+import { ListPageSkeleton } from "@/components/skeletons"
 import { QueryError } from "@/components/status"
 import { lazy, Suspense, useState } from "react"
 
@@ -49,7 +49,17 @@ export default function Home() {
 
     const { data, loading, error } = useMeQuery()
 
-    if (loading) return <LoadingScreen />
+    // In the layout, not over it: a full-screen loader here used to blank the
+    // sidebar and header that were already on screen.
+    if (loading) return (
+        <ListPageSkeleton
+            header="heading"
+            columns={2}
+            count={2}
+            variant="embedded"
+            className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 p-8"
+        />
+    )
     if (error) return <QueryError error={error} resource="profile" />
 
     const user = data?.me

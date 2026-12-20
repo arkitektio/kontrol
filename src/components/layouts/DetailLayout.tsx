@@ -9,6 +9,13 @@ import { Suspense } from "react"
 import { RouteSkeleton } from "@/components/skeletons"
 
 import * as React from "react"
+import { markOnce } from "@/lib/marks"
+
+/** Records when the first page got past the Suspense boundary (see lib/marks.ts). */
+function RouteMark() {
+    React.useEffect(() => { markOnce("kontrol:route") }, [])
+    return null
+}
 
 /**
  * The app shell: sidebar, header with breadcrumbs, and a content area. Renders
@@ -70,6 +77,7 @@ export function DetailLayout({
                 <ErrorBoundary>
                     {suspense ? (
                         <Suspense fallback={<RouteSkeleton />}>
+                            <RouteMark />
                             {children ?? <Outlet />}
                         </Suspense>
                     ) : (
