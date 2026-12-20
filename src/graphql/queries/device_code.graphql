@@ -30,3 +30,21 @@ query ValidateDeviceCode($deviceCode: ID!, $hub: ID!, $code: String!) {
     }
   }
 }
+
+query DeviceCodeReturnAddress($code: String!, $organization: ID!) {
+  deviceCodeByCode(deviceCode: $code) {
+    id
+    returnAddress(organization: $organization) {
+      kind
+      value
+      verdict
+    }
+  }
+}
+
+query DeviceCodeReturnTo($code: String!) {
+  deviceCodeByCode(deviceCode: $code) {
+    id
+    returnTo
+  }
+}

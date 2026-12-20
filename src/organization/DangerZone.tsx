@@ -5,7 +5,7 @@ import { useDeleteOrganizationMutation, useChangeOrganizationOwnerMutation } fro
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../components/ui/card"
 import { Button } from "../components/ui/button"
 import { useState } from "react"
-import { AlertTriangle, KeyRound, Link2, Shield, Settings } from "lucide-react"
+import { AlertTriangle, CornerDownLeft, KeyRound, Link2, Shield, Settings } from "lucide-react"
 import { toast } from "sonner"
 import { useRevokeOrganizationSessionsMutation } from "@/graphql/mutations/revoke.generated"
 import { toastError } from "@/lib/errors"
@@ -236,6 +236,25 @@ export default function DangerZone() {
           </div>
           <Button variant="outline" size="sm" asChild>
             <Link to={`/organization/${org.id}/link-apps`}>Manage</Link>
+          </Button>
+        </CardHeader>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-4 space-y-0">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted">
+              <CornerDownLeft className="h-5 w-5" />
+            </div>
+            <div className="space-y-1">
+              <CardTitle className="text-lg">Sign-in returns</CardTitle>
+              <CardDescription>
+                The apps and websites a sign-in may send you back to, and who may allow new ones.
+              </CardDescription>
+            </div>
+          </div>
+          <Button variant="outline" size="sm" asChild>
+            <Link to={`/organization/${org.id}/return-addresses`}>Manage</Link>
           </Button>
         </CardHeader>
       </Card>

@@ -2,6 +2,8 @@ fragment DeviceCode on ManagementDeviceCode {
   id
   code 
   stagingKind
+  mode
+  redirectUri
   requestAuthKey
   stagingManifest {
     identifier

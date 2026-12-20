@@ -1,0 +1,18 @@
+fragment ReturnAddress on ManagementReturnAddress {
+  id
+  kind
+  value
+  appIdentifier
+  status
+  note
+  createdAt
+  decidedAt
+  requestedBy {
+    id
+    username
+  }
+  decidedBy {
+    id
+    username
+  }
+}

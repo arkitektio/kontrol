@@ -1,0 +1,28 @@
+mutation RequestReturnAddress($input: RequestReturnAddressInput!) {
+  requestReturnAddress(input: $input) {
+    ...ReturnAddress
+  }
+}
+
+mutation AddReturnAddress($input: AddReturnAddressInput!) {
+  addReturnAddress(input: $input) {
+    ...ReturnAddress
+  }
+}
+
+mutation DecideReturnAddress($input: DecideReturnAddressInput!) {
+  decideReturnAddress(input: $input) {
+    ...ReturnAddress
+  }
+}
+
+mutation DeleteReturnAddress($input: DeleteReturnAddressInput!) {
+  deleteReturnAddress(input: $input)
+}
+
+mutation SetOrganizationLockedDown($input: SetOrganizationLockedDownInput!) {
+  setOrganizationLockedDown(input: $input) {
+    id
+    lockedDown
+  }
+}

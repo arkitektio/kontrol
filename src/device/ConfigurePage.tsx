@@ -1,5 +1,12 @@
 import { useParams, Link, useSearchParams, useNavigate } from "react-router-dom";
-import { useDeviceCodeByCodeQuery, useValidateDeviceCodeQuery } from "@/graphql/queries/device_code.generated"
+import {
+  useDeviceCodeByCodeQuery,
+  useDeviceCodeReturnAddressQuery,
+  useDeviceCodeReturnToLazyQuery,
+  useValidateDeviceCodeQuery,
+} from "@/graphql/queries/device_code.generated"
+import { useRequestReturnAddressMutation } from "@/graphql/mutations/return_address.generated"
+import { ReturnVerdict } from "@/api/types"
 import { useAcceptDeviceCodeMutation, useDeclineDeviceCodeMutation } from "@/graphql/mutations/device_code.generated"
 import { useHubsQuery } from "@/graphql/queries/hub.generated"
 import { useMeQuery } from "@/graphql/queries/me.generated"
@@ -31,12 +38,13 @@ import { RequestedScopes } from "@/components/RequestedScopes";
 import { applyBrand, DEFAULT_BRAND_CHROMA, DEFAULT_BRAND_HUE } from "@/lib/brand";
 import { VersionCheck } from "@/components/ServiceVersion";
 import { useGrantScopesQuery } from "@/graphql/queries/grant_scopes.generated";
+import { ReturnAddressPanel } from "./ReturnAddressPanel";
 
 interface ConfigureFormData {
   hub: string;
 }
 
-const KIND_ICON = { development: Smartphone, desktop: Monitor, website: Globe } as const;
+const KIND_ICON = { development: Smartphone, mobile: Smartphone, desktop: Monitor, website: Globe } as const;
 
 /** The hub picker's row: the organization name over its hub below it. */
 function WorkspaceRow({ org, hub }: { org: string; hub: string }) {
@@ -156,6 +164,39 @@ export function ConfigurePage() {
     skip: !selectedComp,
   });
 
+  // A sign-in by redirect returns to the app (or website) once decided. Where it
+  // returns must be allowed in the organization picked, which lok decides per
+  // approver (`returnAddress`): see ReturnAddressPanel.
+  const redirectMode = deviceCodeData?.deviceCodeByCode?.mode === "REDIRECT";
+  const { data: returnData, loading: returnLoading } = useDeviceCodeReturnAddressQuery({
+    variables: { code: code || "", organization: selectedComp?.organization.id ?? "" },
+    skip: !code || !redirectMode || !selectedComp,
+    fetchPolicy: "network-only",
+  });
+  const [fetchReturnTo] = useDeviceCodeReturnToLazyQuery({ fetchPolicy: "network-only" });
+  const [requestReturnAddress, { loading: requesting }] = useRequestReturnAddressMutation();
+  const [allowReturn, setAllowReturn] = useState(false);
+  const [requested, setRequested] = useState(false);
+  const [returnTo, setReturnTo] = useState<string | null>(null);
+  useEffect(() => {
+    setAllowReturn(false);
+    setRequested(false);
+  }, [selectedHub]);
+
+  // Back to the app: the redirect URI with the code (or access_denied), which only
+  // the approver is given.
+  const returnToApp = async () => {
+    if (!redirectMode || !code) return;
+    try {
+      const result = await fetchReturnTo({ variables: { code } });
+      const url = result.data?.deviceCodeByCode?.returnTo ?? null;
+      setReturnTo(url);
+      if (url) window.location.assign(url);
+    } catch (e) {
+      toastError(e, "Couldn't send you back to the app");
+    }
+  };
+
   if (!code) return null;
 
   if (loading) {
@@ -207,8 +248,18 @@ export function ConfigurePage() {
   const reasonLines = validationData?.validateDeviceCode.reason?.split("\n").length ?? 0;
   const onlySettingsBlock = appBlocks > 0 && reasonLines === appBlocks;
   const picksDone = picksResolve(settingSlots, settingPicks);
+  const returnCheck = redirectMode ? returnData?.deviceCodeByCode?.returnAddress ?? null : null;
+  const returnVerdict = returnCheck?.verdict ?? null;
+  const returnBlocks =
+    redirectMode &&
+    (!returnCheck ||
+      returnVerdict === ReturnVerdict.Blocked ||
+      returnVerdict === ReturnVerdict.NeedsAdmin ||
+      (returnVerdict === ReturnVerdict.AdminAllows && !allowReturn));
   const canAllow =
-    hasValidation && (validationData!.validateDeviceCode.valid || (onlySettingsBlock && picksDone));
+    hasValidation &&
+    !returnBlocks &&
+    (validationData!.validateDeviceCode.valid || (onlySettingsBlock && picksDone));
   // Why "Allow access" is disabled, once a hub is picked and the check has run.
   const blockedReason = !selectedHub || validating
     ? null
@@ -261,6 +312,7 @@ export function ConfigurePage() {
             declinedRequirements: Array.from(declinedRequirements),
             allowIonscale: allowMesh,
             settingBindings: pickInputs(settingSlots, settingPicks),
+            allowReturnAddress: returnVerdict === ReturnVerdict.AdminAllows && allowReturn,
             // Only send a name when a new device will actually be created; for an
             // existing device the backend ignores it, so don't imply otherwise.
             ...(willCreateNewDevice ? { deviceName: deviceName.trim() || undefined } : {}),
@@ -283,6 +335,7 @@ export function ConfigurePage() {
         );
       }
       setSubmitted(true);
+      if (approved?.id) void returnToApp();
     } catch (e) {
       // Stay on the form so the user can retry — a failed call is not a denial.
       toastError(e, "Couldn't approve the app");
@@ -294,8 +347,28 @@ export function ConfigurePage() {
       await declineDeviceCode({ variables: { input: { deviceCode: deviceCode.id, code } } });
       setAuthorized(false);
       setSubmitted(true);
+      void returnToApp();
     } catch (e) {
       toastError(e, "Couldn't decline the request");
+    }
+  };
+
+  const onRequestReturn = async (note: string) => {
+    if (!selectedComp) return;
+    try {
+      await requestReturnAddress({
+        variables: {
+          input: {
+            deviceCode: deviceCode.id,
+            code: deviceCode.code,
+            organization: selectedComp.organization.id,
+            note: note.trim() || undefined,
+          },
+        },
+      });
+      setRequested(true);
+    } catch (e) {
+      toastError(e, "Couldn't send the request");
     }
   };
 
@@ -314,9 +387,18 @@ export function ConfigurePage() {
             <div className="space-y-1.5">
               <h1 className="text-xl font-semibold">{authorized ? "Access granted" : "Request declined"}</h1>
               <p className="text-muted-foreground text-sm">
-                You can close this tab and return to the application.
+                {!redirectMode
+                  ? "You can close this tab and return to the application."
+                  : returnTo
+                    ? "Taking you back to the app…"
+                    : "Go back to the app to continue."}
               </p>
             </div>
+            {redirectMode && returnTo && (
+              <Button size="sm" asChild>
+                <a href={returnTo}>Return to the app</a>
+              </Button>
+            )}
             {authorized && approvedClientPath && (
               <Button variant="outline" size="sm" asChild>
                 <Link to={approvedClientPath}>View the app in kontrol</Link>
@@ -668,6 +750,19 @@ export function ConfigurePage() {
                 <p className="text-muted-foreground text-xs">
                   Re-authorizing replaces the credential issued {relative(prior.authorizedAt)}; the old one stops working.
                 </p>
+              )}
+
+              {redirectMode && selectedComp && (
+                <ReturnAddressPanel
+                  check={returnCheck}
+                  loading={returnLoading}
+                  organizationName={selectedComp.organization.name || "this organization"}
+                  allow={allowReturn}
+                  onAllowChange={setAllowReturn}
+                  requested={requested}
+                  requesting={requesting}
+                  onRequest={onRequestReturn}
+                />
               )}
 
               {blockedReason && (

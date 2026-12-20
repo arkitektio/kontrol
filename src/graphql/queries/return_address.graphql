@@ -1,0 +1,11 @@
+query ReturnAddresses($id: ID!) {
+  organization(id: $id) {
+    id
+    lockedDown
+    amIOwner
+    amIAdmin
+    returnAddresses {
+      ...ReturnAddress
+    }
+  }
+}

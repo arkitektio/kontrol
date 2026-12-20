@@ -154,6 +154,7 @@ const KommunityPartners = lazyDefault(() => import('./partners/KommunityPartners
 const AuthKey = lazyDefault(() => import('./mesh/AuthKey'))
 const AuthKeys = lazyDefault(() => import('./mesh/AuthKeys'))
 const LinkApps = lazyDefault(() => import('./links/LinkApps'))
+const ReturnAddresses = lazyDefault(() => import('./returns/ReturnAddresses'))
 const LinkApp = lazyDefault(() => import('./links/LinkApp'))
 const TailnetLock = lazyDefault(() => import('./mesh/TailnetLock'))
 const Scope = lazyDefault(() => import('./scopes/Scope'))
@@ -460,6 +461,10 @@ export function createRoutes() {
                 {
                   path: 'invites/:id',
                   element: <AuthenticatedRoute><Invite /></AuthenticatedRoute>,
+                },
+                {
+                  path: 'return-addresses',
+                  element: <AuthenticatedRoute><ReturnAddresses /></AuthenticatedRoute>,
                 },
                 {
                   path: 'link-apps',

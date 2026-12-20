@@ -30,6 +30,8 @@ export type Scalars = {
 export type AcceptDeviceCodeInput = {
   /** Hand the app a pre-authorized key for the organization's mesh, if it asked for one (`requestAuthKey`). */
   allowIonscale?: Scalars['Boolean']['input'];
+  /** For a sign-in by redirect into a locked-down organization: allow its return address for the organization (admins only, see `returnAddress`). Elsewhere approving a new address allows it anyway. */
+  allowReturnAddress?: Scalars['Boolean']['input'];
   /** The user-facing code the device displayed — proof that the approver actually saw the enrolment request */
   code: Scalars['String']['input'];
   declinedRequirements?: Array<Scalars['String']['input']>;
@@ -68,6 +70,14 @@ export type AcceptMeshDeviceCodeInput = {
 export type AddDeviceToGroupInput = {
   device: Scalars['ID']['input'];
   deviceGroup: Scalars['ID']['input'];
+};
+
+/** Allow (or block) an app scheme or website origin for an organization's sign-ins. */
+export type AddReturnAddressInput = {
+  /** An app's scheme (`myapp` or `myapp://`) or a website (`https://lab.example.org`). */
+  address: Scalars['String']['input'];
+  blocked?: Scalars['Boolean']['input'];
+  organization: Scalars['ID']['input'];
 };
 
 /** App(id, name, identifier, organization, logo) */
@@ -231,6 +241,12 @@ export type CreateSettingValueInput = {
   value: Scalars['String']['input'];
 };
 
+/** Allow, block or reopen one of an organization's return addresses. */
+export type DecideReturnAddressInput = {
+  id: Scalars['ID']['input'];
+  status: ReturnAddressState;
+};
+
 export type DeclineDeviceCodeInput = {
   /** The code the device displayed. Proves the caller was actually shown this enrolment; without it, a guessed id is enough to deny someone else's. Optional only until clients are updated to send it. */
   code?: InputMaybe<Scalars['String']['input']>;
@@ -327,6 +343,10 @@ export type DeleteOrganizationProfileInput = {
 };
 
 export type DeleteProfileInput = {
+  id: Scalars['ID']['input'];
+};
+
+export type DeleteReturnAddressInput = {
   id: Scalars['ID']['input'];
 };
 
@@ -836,16 +856,30 @@ export type ManagementDeviceCode = {
   denied: Scalars['Boolean']['output'];
   expiresAt: Scalars['DateTime']['output'];
   id: Scalars['ID']['output'];
+  /** How this sign-in ends: DEVICE, the device polls for it; REDIRECT, the browser returns to the app with a code. */
+  mode: Scalars['String']['output'];
   /** Clients the caller already approved for this app on this device, most recently seen first. Empty when the manifest carries no device id or nothing matches. Scoped to the caller's own approvals in organizations they belong to. */
   priorAuthorizations: Array<ManagementPriorAuthorization>;
+  /** Where the browser returns once a sign-in by redirect is decided (null for a device code). */
+  redirectUri?: Maybe<Scalars['String']['output']>;
   /** Whether the app asked for a pre-authorized key to the organization's mesh. Accepting with `allowIonscale` (the default) grants it. */
   requestAuthKey: Scalars['Boolean']['output'];
+  /** Whether this sign-in by redirect may return to its address, if approved into the organization (null for a device code). */
+  returnAddress?: Maybe<ManagementReturnCheck>;
+  /** Where to send the browser now: the redirect URI with the code once approved, or with access_denied once declined. Null until decided, for a device code, and for anyone but the person who approved it. */
+  returnTo?: Maybe<Scalars['String']['output']>;
   /** The requested client kind (written onto the staged client at registration) */
   stagingKind: Scalars['String']['output'];
   /** The staging manifest for this device code */
   stagingManifest?: Maybe<ManagementStagingManifest>;
   /** Whether this device code is for a public client */
   stagingPublic: Scalars['Boolean']['output'];
+};
+
+
+/** A DeviceCode is used for the device code flow for client authentication. */
+export type ManagementDeviceCodeReturnAddressArgs = {
+  organization: Scalars['ID']['input'];
 };
 
 /** Device(id, node_id, name, organization) */
@@ -1827,6 +1861,8 @@ export type ManagementOrganization = {
   id: Scalars['ID']['output'];
   /** the invites for this organization */
   invites: Array<ManagementInvite>;
+  /** Locked-down mode: only an admin may allow a new address sign-ins return to; members request one instead. */
+  lockedDown: Scalars['Boolean']['output'];
   /** Pending requests of outsiders to join this organization, oldest first. Empty for anyone but its owner and admins. */
   membershipRequests: Array<ManagementMembershipRequest>;
   /** the memberships of people */
@@ -1839,6 +1875,8 @@ export type ManagementOrganization = {
   publicLinkPreview: Scalars['Boolean']['output'];
   /** Whether clients created in this organization must present a device_id. None/False means device auth is not required. */
   requireDeviceAuth?: Maybe<Scalars['Boolean']['output']>;
+  /** App schemes and website origins sign-ins into this organization may (or may not) return to, and members' requests for new ones. */
+  returnAddresses: Array<ManagementReturnAddress>;
   /** The role sets (named bundles of roles) defined in the organization */
   roleSets: Array<ManagementRoleSet>;
   /** The roles that are available in the organization */
@@ -1878,6 +1916,12 @@ export type ManagementOrganizationInvitesArgs = {
 export type ManagementOrganizationMembershipsArgs = {
   filters?: InputMaybe<ManagementMembershipFilter>;
   ordering?: Array<ManagementMembershipOrdering>;
+  pagination?: InputMaybe<OffsetPaginationInput>;
+};
+
+
+/** An Organization is a group of users that can work together on a project. */
+export type ManagementOrganizationReturnAddressesArgs = {
   pagination?: InputMaybe<OffsetPaginationInput>;
 };
 
@@ -2057,6 +2101,31 @@ export type ManagementRequirementPin = {
 export type ManagementRequirementPinInput = {
   key: Scalars['String']['input'];
   service: Scalars['String']['input'];
+};
+
+/** An app scheme or website origin sign-ins into an organization may (or may not) return to. */
+export type ManagementReturnAddress = {
+  __typename?: 'ManagementReturnAddress';
+  appIdentifier: Scalars['String']['output'];
+  createdAt: Scalars['DateTime']['output'];
+  decidedAt?: Maybe<Scalars['DateTime']['output']>;
+  decidedBy?: Maybe<ManagementUser>;
+  id: Scalars['ID']['output'];
+  kind: ReturnAddressKind;
+  note: Scalars['String']['output'];
+  organization: ManagementOrganization;
+  requestedBy?: Maybe<ManagementUser>;
+  status: ReturnAddressState;
+  /** `pokket`, or `https://lab.example.org`. */
+  value: Scalars['String']['output'];
+};
+
+/** Where a sign-in by redirect returns to, and whether it may into one organization. ALLOWED: it may. APPROVER_ALLOWS: new to the organization; approving allows it for the organization. ADMIN_ALLOWS: the organization is locked down and the caller, an admin, may allow it (explicitly). NEEDS_ADMIN: an admin must allow it first; the caller may request it. BLOCKED: an admin blocked it. */
+export type ManagementReturnCheck = {
+  __typename?: 'ManagementReturnCheck';
+  kind: ReturnAddressKind;
+  value: Scalars['String']['output'];
+  verdict: ReturnVerdict;
 };
 
 /** A Role is a set of permissions that can be assigned to a user. It is used to define what a user can do in the system. */
@@ -2782,6 +2851,8 @@ export type Mutation = {
   acceptInvite: ManagementMembership;
   acceptMeshDeviceCode: ManagementMeshDeviceCode;
   addDeviceToGroup: ManagementDevice;
+  /** Allow or block an app scheme or website origin for the organization's sign-ins (owner or admin only). */
+  addReturnAddress: ManagementReturnAddress;
   /** Approve a pending request to join an organization. Owner or admins only. */
   approveMembershipRequest: ManagementMembership;
   approveRoleRequest: ManagementRoleRequest;
@@ -2806,6 +2877,8 @@ export type Mutation = {
   createRoleSet: ManagementRoleSet;
   /** Store a value setting slots can be bound to: yours, or (owners and admins) the organization's. */
   createSettingValue: ManagementSettingValue;
+  /** Allow, block or reopen a return address (owner or admin only). */
+  decideReturnAddress: ManagementReturnAddress;
   declineDeviceCode: ManagementDeviceCode;
   declineHubDeviceCode: ManagementHubDeviceCode;
   /** Decline an invite to join an organization. */
@@ -2829,6 +2902,8 @@ export type Mutation = {
   deleteOrganization: Scalars['ID']['output'];
   deleteOrganizationProfile: Scalars['ID']['output'];
   deleteProfile: Scalars['ID']['output'];
+  /** Forget a return address (owner or admin only). */
+  deleteReturnAddress: Scalars['ID']['output'];
   deleteRoleSet: Scalars['ID']['output'];
   /** Delete a stored setting value and every binding to it. */
   deleteSettingValue: Scalars['ID']['output'];
@@ -2846,6 +2921,8 @@ export type Mutation = {
   requestMediaUpload: PresignedPostCredentials;
   /** Ask to become a member of an organization (named by its handle) that the caller is not in. Always answers true. */
   requestMembership: Scalars['Boolean']['output'];
+  /** Ask an admin to allow where a pending sign-in by redirect returns to. */
+  requestReturnAddress: ManagementReturnAddress;
   requestRole: ManagementRoleRequest;
   resolveBugReport: ManagementBugReport;
   resolveReport: ManagementReport;
@@ -2858,6 +2935,8 @@ export type Mutation = {
   setHubHiddenFrom: ManagementHub;
   setMembershipBrandHue: ManagementMembership;
   setMembershipNotifications: ManagementMembership;
+  /** Turn locked-down mode on or off: only admins allow new return addresses (owner or admin only). */
+  setOrganizationLockedDown: ManagementOrganization;
   /** Bind a setting slot of an app client, or of a service instance for a user or every user. */
   setSettingBinding: ManagementSettingBinding;
   /** Set who of the organization may use one of its setting values. Owners and admins only. */
@@ -2901,6 +2980,11 @@ export type MutationAcceptMeshDeviceCodeArgs = {
 
 export type MutationAddDeviceToGroupArgs = {
   input: AddDeviceToGroupInput;
+};
+
+
+export type MutationAddReturnAddressArgs = {
+  input: AddReturnAddressInput;
 };
 
 
@@ -3004,6 +3088,11 @@ export type MutationCreateSettingValueArgs = {
 };
 
 
+export type MutationDecideReturnAddressArgs = {
+  input: DecideReturnAddressInput;
+};
+
+
 export type MutationDeclineDeviceCodeArgs = {
   input: DeclineDeviceCodeInput;
 };
@@ -3104,6 +3193,11 @@ export type MutationDeleteProfileArgs = {
 };
 
 
+export type MutationDeleteReturnAddressArgs = {
+  input: DeleteReturnAddressInput;
+};
+
+
 export type MutationDeleteRoleSetArgs = {
   input: DeleteRoleSetInput;
 };
@@ -3174,6 +3268,11 @@ export type MutationRequestMembershipArgs = {
 };
 
 
+export type MutationRequestReturnAddressArgs = {
+  input: RequestReturnAddressInput;
+};
+
+
 export type MutationRequestRoleArgs = {
   input: RequestRoleInput;
 };
@@ -3221,6 +3320,11 @@ export type MutationSetMembershipBrandHueArgs = {
 
 export type MutationSetMembershipNotificationsArgs = {
   input: SetMembershipNotificationsInput;
+};
+
+
+export type MutationSetOrganizationLockedDownArgs = {
+  input: SetOrganizationLockedDownInput;
 };
 
 
@@ -3859,6 +3963,16 @@ export type RequestMembershipInput = {
   reason?: InputMaybe<Scalars['String']['input']>;
 };
 
+/** Ask an admin to allow where a sign-in by redirect returns to. */
+export type RequestReturnAddressInput = {
+  /** The code of the sign-in, as the approval page shows it. */
+  code: Scalars['String']['input'];
+  deviceCode: Scalars['ID']['input'];
+  /** Why, for the admin. */
+  note?: InputMaybe<Scalars['String']['input']>;
+  organization: Scalars['ID']['input'];
+};
+
 export type RequestRoleInput = {
   organization: Scalars['ID']['input'];
   reason?: InputMaybe<Scalars['String']['input']>;
@@ -3879,6 +3993,32 @@ export type ResolveRoleRequestInput = {
   id: Scalars['ID']['input'];
 };
 
+/** What a return address is: an app's scheme, a website's origin or the local machine. */
+export const ReturnAddressKind = {
+  Loopback: 'LOOPBACK',
+  Origin: 'ORIGIN',
+  Scheme: 'SCHEME'
+} as const;
+
+export type ReturnAddressKind = typeof ReturnAddressKind[keyof typeof ReturnAddressKind];
+/** Where an organization's return address stands. */
+export const ReturnAddressState = {
+  Allowed: 'ALLOWED',
+  Blocked: 'BLOCKED',
+  Pending: 'PENDING'
+} as const;
+
+export type ReturnAddressState = typeof ReturnAddressState[keyof typeof ReturnAddressState];
+/** Whether a sign-in by redirect may return to its address, for the person approving it. */
+export const ReturnVerdict = {
+  AdminAllows: 'ADMIN_ALLOWS',
+  Allowed: 'ALLOWED',
+  ApproverAllows: 'APPROVER_ALLOWS',
+  Blocked: 'BLOCKED',
+  NeedsAdmin: 'NEEDS_ADMIN'
+} as const;
+
+export type ReturnVerdict = typeof ReturnVerdict[keyof typeof ReturnVerdict];
 export type RevokeClientSessionsInput = {
   client: Scalars['ID']['input'];
 };
@@ -3932,6 +4072,12 @@ export type SetMembershipBrandHueInput = {
 /** Turn this organization's notifications on or off for yourself. */
 export type SetMembershipNotificationsInput = {
   allow: Scalars['Boolean']['input'];
+  organization: Scalars['ID']['input'];
+};
+
+/** Turn an organization's locked-down mode on or off. */
+export type SetOrganizationLockedDownInput = {
+  lockedDown: Scalars['Boolean']['input'];
   organization: Scalars['ID']['input'];
 };
 

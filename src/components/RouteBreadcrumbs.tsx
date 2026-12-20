@@ -26,6 +26,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   "instance-aliases": "Instance aliases",
   "rolesets": "Role sets",
   "link-apps": "Link apps",
+  "return-addresses": "Sign-in returns",
   "authkeys": "Auth keys",
   "me": "My access",
   "socialaccount": "Connected accounts",
